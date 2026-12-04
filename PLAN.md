@@ -1,6 +1,6 @@
 # intelgigabit.device: handoff plan
 
-Skeleton, transport and first review fixes written 2026-12-04. There is no remote.
+Skeleton, transport and first review fixes written 2026-12-04. The repository is AmigaPorts/intelgigabit.device.
 
 ## Goal
 
@@ -61,5 +61,5 @@ the device after a reboot is untested.
 - Link changes are noticed by the once-a-second poll.
 - Only `ColdReboot()` is hooked: not keyboard.device's reset handlers, and software that
   executes the `RESET` instruction itself bypasses the hook.
-- Roadshow or another TCP/IP stack.
+- TCP/IP stacks other than Roadshow 1.15.
 - Jumbo frames, VLAN and checksum offload are out of scope.

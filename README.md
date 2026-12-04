@@ -36,7 +36,11 @@ controllers:
 - `ColdReboot()` with the device still online: QEMU's trace shows bus mastering being turned
   off before the machine restarts.
 
-No real hardware and no TCP/IP stack has been tried.
+With Roadshow 1.15, on all three: DHCP, pings of 56 and 1472 data bytes, a 32 MB HTTP
+download and upload with matching SHA-256 sums, then `NetShutdown`, `AddNetInterface` and a
+second matching download.
+
+No real hardware has been tried.
 
 ## Development
 
