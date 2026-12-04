@@ -395,8 +395,7 @@ BOOL intelStart(struct IntelHardware* nic, const UBYTE address[6])
     }
 
     // Accept everything; the SANA-II layer filters addresses for each opener.
-    writeRegister(nic, INTEL_RCTL,
-        INTEL_RCTL_EN | INTEL_RCTL_UPE | INTEL_RCTL_MPE | INTEL_RCTL_BAM | INTEL_RCTL_SECRC);
+    writeRegister(nic, INTEL_RCTL, INTEL_RCTL_EN | INTEL_RCTL_UPE | INTEL_RCTL_MPE | INTEL_RCTL_BAM | INTEL_RCTL_SECRC);
     writeRegister(nic, INTEL_TCTL, transmitControl(nic));
     writeRegister(nic, rxQueue(nic) + INTEL_QUEUE_TAIL, INTEL_RING_COUNT - 1);
 

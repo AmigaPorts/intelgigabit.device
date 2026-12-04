@@ -33,13 +33,12 @@ BOOL openIntel(struct IntelHardware* nic, struct Library* PCIEBase, struct pci_d
     }
 
     ULONG address = 0, size = 0, flags = 0;
-    struct TagItem tags[] = {
-        {PRM_MemoryAddr0, (ULONG)&address}, {PRM_MemorySize0, (ULONG)&size},
-        {PRM_MemoryFlags0, (ULONG)&flags}, {TAG_DONE, 0}
-    };
+    struct TagItem tags[] = {{PRM_MemoryAddr0, (ULONG)&address}, {PRM_MemorySize0, (ULONG)&size},
+        {PRM_MemoryFlags0, (ULONG)&flags}, {TAG_DONE, 0}};
 
     // BAR 0 is the memory-mapped register block on every supported controller.
-    if (GetBoardAttrsA(device, tags) != 3 || !address || size < (family == INTEL_IGB ? INTEL_IGB_REGISTER_SPAN : INTEL_REGISTER_SPAN) || (flags & 1)) {
+    if (GetBoardAttrsA(device, tags) != 3 || !address ||
+        size < (family == INTEL_IGB ? INTEL_IGB_REGISTER_SPAN : INTEL_REGISTER_SPAN) || (flags & 1)) {
         return FALSE;
     }
 

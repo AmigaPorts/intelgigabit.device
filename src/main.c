@@ -21,8 +21,8 @@ extern const UBYTE rom_end;
 static APTR deviceInit(struct IGbBase* base asm("d0"), BPTR seglist asm("a0"), struct ExecBase* SysBase asm("a6"));
 static BPTR deviceExpunge(struct IGbBase* base asm("a6"));
 
-static LONG deviceOpen(struct IOSana2Req* request asm("a1"), ULONG number asm("d0"), ULONG flags asm("d1"),
-    struct IGbBase* base asm("a6"))
+static LONG deviceOpen(
+    struct IOSana2Req* request asm("a1"), ULONG number asm("d0"), ULONG flags asm("d1"), struct IGbBase* base asm("a6"))
 {
     struct ExecBase* SysBase = base->exec_base;
     struct Library* UtilityBase = base->utility_base;
