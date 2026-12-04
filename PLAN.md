@@ -40,6 +40,9 @@ comment at the top of `tests/sanastress.c`.
 On this Emu68 setup `Run >file command` leaves the whole machine at about half speed, with or
 without networking, and slows the pings roughly eightfold. Use `Run >NIL:` in test scripts.
 
+`Avail FLUSH` never returns on this setup, even with no network driver loaded; use
+`SanaStress <device> unload` to test expunge.
+
 A guest reboot ends at Kickstart's insert-disk screen even without this driver, so reopening
 the device after a reboot is untested.
 

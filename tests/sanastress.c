@@ -6,7 +6,9 @@
  *                                 150 pings; then check that pending reads complete in order
  *   SanaStress <device> reboot    go online, ping once and call ColdReboot() with the device
  *                                 still open
+ *   SanaStress <device> unload    expunge the closed device and show the ColdReboot() vector
  */
+#include <exec/execbase.h>
 #include <exec/types.h>
 #include <exec/io.h>
 #include <exec/memory.h>
@@ -178,9 +180,31 @@ static BOOL ordering(void)
     return ok;
 }
 
+// The address the ColdReboot() jump table entry currently points to.
+static ULONG rebootVector(void)
+{
+    return *(volatile ULONG*)((UBYTE*)SysBase - 726 + 2);
+}
+
+static int unload(const char* name)
+{
+    ULONG before = rebootVector();
+    struct Node* device;
+
+    Forbid();
+    device = FindName(&SysBase->DeviceList, (STRPTR)name);
+    if (device) RemDevice((struct Device*)device);
+    BOOL still = FindName(&SysBase->DeviceList, (STRPTR)name) != NULL;
+    Permit();
+    printf("%s: %s, ColdReboot %08lx -> %08lx\n", name,
+        !device ? "not loaded" : still ? "STILL LOADED" : "expunged", before, rebootVector());
+    return still;
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3) return 20;
+    if (!strcmp(argv[2], "unload")) return unload(argv[1]) ? 10 : 0;
     unsigned count = atoi(argv[2]);
     rport = CreateMsgPort(); wport = CreateMsgPort(); tport = CreateMsgPort();
     rd = (void*)CreateIORequest(rport, sizeof(*rd));

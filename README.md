@@ -31,6 +31,8 @@ controllers:
   QEMU's gateway before and after closing the device.
 - `SanaStress` (`tests/sanastress.c`): 600 pings of up to 1514-byte frames with every reply
   checked, across three offline/online cycles, and a check that pending reads complete in order.
+- Expunging the driver and loading it again, with the `ColdReboot()` vector restored
+  (tried on `e1000e`).
 - `ColdReboot()` with the device still online: QEMU's trace shows bus mastering being turned
   off before the machine restarts.
 
