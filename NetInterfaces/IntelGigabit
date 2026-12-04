@@ -1,0 +1,4 @@
+# Intel gigabit Ethernet
+device=intelgigabit.device
+unit=0
+configure=dhcp
