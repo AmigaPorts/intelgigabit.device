@@ -22,7 +22,14 @@ In QEMU add, for example, `-device e1000,netdev=net0 -netdev user,id=net0`
 | 8257x/82583 PCI Express (QEMU `e1000e`, `8086:10d3`) | Emulation only |
 | 82575 to I211 (QEMU `igb`, `8086:10c9`) | Emulation only |
 | Chipset LAN, 82566 to I218 | **Not tested** |
-| Chipset LAN, I219 | **Not tested** with this driver |
+| I219-LM4 (`8086:15d7`) | HP EliteBook 840 G5, Emu68 x86_64 |
+
+On the EliteBook, `intelgigabit.device` brought up the onboard I219-LM4
+under Roadshow. DHCP assigned an address, and a 256 KiB SFTP upload and
+download matched the original SHA-256 checksum.
+
+On the negotiated 100 Mb/s link, three eight-second single-stream TCP tests
+with SockBench measured a median of 93.2 Mb/s receive and 53.0 Mb/s transmit.
 
 The emulated tests ran on Emu68 (q35, x86_64) under QEMU 10.0, on all three emulated
 controllers:
@@ -39,8 +46,6 @@ controllers:
 With Roadshow 1.15, on all three: DHCP, pings of 56 and 1472 data bytes, a 32 MB HTTP
 download and upload with matching SHA-256 sums, then `NetShutdown`, `AddNetInterface` and a
 second matching download.
-
-No real hardware has been tried.
 
 ## Development
 
