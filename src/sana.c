@@ -41,6 +41,40 @@ static struct IGbType* findType(struct IGbOpener* opener, ULONG type)
     return NULL;
 }
 
+static BOOL expectedMulticast(struct IGbUnit* unit, const UBYTE* address)
+{
+    for (struct Node* node = unit->openers.lh_Head; node->ln_Succ; node = node->ln_Succ) {
+        struct IGbOpener* opener = (void*)node;
+
+        // A promiscuous opener asked for everything.
+        if (opener->flags & SANA2OPF_PROM) {
+            return TRUE;
+        }
+        for (struct Node* m = opener->multicast.lh_Head; m->ln_Succ; m = m->ln_Succ) {
+            struct IGbMulticast* range = (void*)m;
+
+            if (compareAddress(address, range->first) >= 0 && compareAddress(address, range->last) <= 0) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+static BOOL isBroadcast(const UBYTE* address)
+{
+    return (address[0] & address[1] & address[2] & address[3] & address[4] & address[5]) == 255;
+}
+
+// The global statistics, with what only the controller counts folded in.
+static void globalStats(struct IGbUnit* unit, struct Sana2DeviceStats* stats)
+{
+    intelSampleCounters(&unit->hardware);
+    copyBytes(stats, &unit->stats, sizeof(*stats));
+    stats->Overruns = unit->hardware.count.rx_missed;
+    stats->BadData += unit->hardware.count.rx_hardware_bad;
+}
+
 static void accountPacket(struct IGbUnit* unit, ULONG type, ULONG bytes, BOOL sent, BOOL dropped)
 {
     for (struct Node* node = unit->openers.lh_Head; node->ln_Succ; node = node->ln_Succ) {
@@ -155,6 +189,11 @@ static BOOL bringOnline(struct IGbUnit* unit, struct IOSana2Req* request)
         ((UBYTE*)&unit->stats)[i] = 0;
     }
     GetSysTime(&unit->stats.LastStart);
+    // Sample first, so that nothing the controller counted earlier is carried over.
+    intelSampleCounters(&unit->hardware);
+    for (unsigned i = 0; i < sizeof(unit->hardware.count); ++i) {
+        ((UBYTE*)&unit->hardware.count)[i] = 0;
+    }
     for (struct Node* node = unit->openers.lh_Head; node->ln_Succ; node = node->ln_Succ) {
         struct IGbOpener* opener = (void*)node;
 
@@ -297,14 +336,17 @@ BOOL performIO(struct IGbUnit* unit, struct IOSana2Req* request)
             if ((request->ios2_Req.io_Flags & SANA2IOF_RAW)
                     ? request->ios2_DataLength < 14 || request->ios2_DataLength > 1518
                     : request->ios2_DataLength > 1500) {
+                ++unit->hardware.count.tx_dropped;
                 request->ios2_Req.io_Error = S2ERR_MTU_EXCEEDED;
                 break;
             }
             if (request->ios2_PacketType > 65535) {
+                ++unit->hardware.count.tx_dropped;
                 request->ios2_Req.io_Error = S2ERR_BAD_ARGUMENT;
                 break;
             }
             if (request->ios2_Req.io_Command == S2_MULTICAST && !(request->ios2_DstAddr[0] & 1)) {
+                ++unit->hardware.count.tx_dropped;
                 request->ios2_Req.io_Error = S2ERR_BAD_ADDRESS;
                 request->ios2_WireError = S2WERR_BAD_MULTICAST;
                 break;
@@ -356,13 +398,14 @@ BOOL performIO(struct IGbUnit* unit, struct IOSana2Req* request)
             if (!request->ios2_StatData) {
                 goto bad_stat;
             }
-            copyBytes(request->ios2_StatData, &unit->stats, sizeof(unit->stats));
+            globalStats(unit, request->ios2_StatData);
             break;
         case S2_GETSPECIALSTATS:
             if (!request->ios2_StatData) {
                 goto bad_stat;
             }
-            ((struct Sana2SpecialStatHeader*)request->ios2_StatData)->RecordCountSupplied = 0;
+            intelSampleCounters(&unit->hardware);
+            fillSpecialStats(unit, request->ios2_StatData);
             break;
         case S2_ONEVENT: {
             ULONG supported = 0xff | S2EVENT_CONNECT | S2EVENT_DISCONNECT;
@@ -484,6 +527,7 @@ static BOOL deliverPacket(struct IGbUnit* unit, struct IGbOpener* opener, struct
         if (accepted) {
             Enable();
             if (!copied) {
+                ++unit->hardware.count.rx_buffer_errors;
                 reportEvents(unit, S2EVENT_ERROR | S2EVENT_RX | S2EVENT_BUFF);
             }
             return TRUE;
@@ -512,6 +556,11 @@ void receivePackets(struct IGbUnit* unit)
 
             BOOL wanted = FALSE;
 
+            // The controller passes all multicast, so this is where its filter would have tripped.
+            if ((packet[0] & 1) && !isBroadcast(packet) && !expectedMulticast(unit, packet)) {
+                ++unit->hardware.count.bad_multicast;
+            }
+
             // Frames are filtered here, per opener, whatever the controller's own filter passed.
             for (struct Node* node = unit->openers.lh_Head; node->ln_Succ && !wanted; node = node->ln_Succ) {
                 wanted = acceptsAddress(unit, (void*)node, packet);
@@ -520,6 +569,7 @@ void receivePackets(struct IGbUnit* unit)
                 // Not for this station.
             } else if (type <= 1500 && type > (ULONG)length - 14) {
                 ++unit->stats.BadData;
+                ++unit->hardware.count.rx_length_errors;
             } else {
                 ++unit->stats.PacketsReceived;
                 BOOL known = FALSE;
@@ -604,11 +654,13 @@ void transmitPackets(struct IGbUnit* unit)
         if (unit->aborted) {
             replyRequest(unit, request, IOERR_ABORTED, 0);
         } else if (!copied) {
+            ++unit->hardware.count.tx_dropped;
             replyRequest(unit, request, S2ERR_NO_RESOURCES, S2WERR_BUFF_ERROR);
         } else {
             unit->transmit[index] = request;
             if (!intelTransmit(nic, request->ios2_DataLength + (raw ? 0 : 14))) {
                 unit->transmit[index] = NULL;
+                ++unit->hardware.count.tx_dropped;
                 replyRequest(unit, request, S2ERR_TX_FAILURE, S2WERR_RCVREL_HDW_ERR);
             }
         }

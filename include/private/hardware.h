@@ -24,6 +24,18 @@ struct IntelRing {
     UWORD size;
 };
 
+// Counted since the unit last came online, for S2_GETSPECIALSTATS.
+struct NicCounters {
+    // By the driver.
+    ULONG interrupts, bad_multicast, tx_dropped;
+    ULONG rx_length_errors, rx_fragmented, rx_other_errors, rx_buffer_errors;
+    // By the controller; which of these it can supply depends on the family.
+    ULONG rx_missed, rx_hardware_bad, rx_crc_errors, rx_align_errors, rx_runts, rx_oversize, rx_jabber;
+    ULONG rx_pause, tx_pause;
+    // Half-duplex counts, not collected from chipset LAN.
+    ULONG single_collisions, multiple_collisions, late_collisions, excess_collisions, collisions, deferrals;
+};
+
 struct IntelHardware {
     struct Library* pci;
     struct pci_dev* device;
@@ -39,6 +51,9 @@ struct IntelHardware {
     void* context;
     void (*delay)(void* context, ULONG micros);
     struct IntelRing tx;
+    struct NicCounters count;
+    // Whether the statistics registers have been cleared since the controller started.
+    BOOL counting;
     UWORD rx_consumer, tx_producer, tx_consumer;
 };
 

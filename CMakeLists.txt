@@ -39,6 +39,7 @@ add_executable(intelgigabit.device
     src/reset.c
     src/unit.c
     src/sana.c
+    src/stats.c
 )
 
 set_source_files_properties(src/beginio.c PROPERTIES

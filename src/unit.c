@@ -141,6 +141,8 @@ void unitTask(void)
             BOOL before = unit->hardware.link;
 
             if (tick) {
+                // These registers clear when read: collect them as the unit runs.
+                intelSampleCounters(&unit->hardware);
                 if (!intelUpdateLink(&unit->hardware)) {
                     unit->failed = TRUE;
                 }

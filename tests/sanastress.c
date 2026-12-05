@@ -13,6 +13,7 @@
 #include <exec/io.h>
 #include <exec/memory.h>
 #include <devices/sana2.h>
+#include <devices/sana2specialstats.h>
 #include <devices/timer.h>
 #include <dos/dos.h>
 #include <proto/exec.h>
@@ -186,6 +187,26 @@ static ULONG rebootVector(void)
     return *(volatile ULONG*)((UBYTE*)SysBase - 726 + 2);
 }
 
+static void specialStats(ULONG room)
+{
+    static struct {
+        struct Sana2SpecialStatHeader header;
+        struct Sana2SpecialStatRecord records[40];
+    } special;
+
+    special.header.RecordCountMax = room;
+    special.header.RecordCountSupplied = 0;
+    wr->ios2_StatData = &special;
+    if (command(S2_GETSPECIALSTATS)) {
+        printf("special statistics error %d\n", wr->ios2_Req.io_Error);
+        return;
+    }
+    printf("special statistics: %lu of room for %lu\n", special.header.RecordCountSupplied, room);
+    for (ULONG i = 0; i < special.header.RecordCountSupplied && i < 40; ++i) {
+        printf("  %08lx %-18s %lu\n", special.records[i].Type, special.records[i].String, special.records[i].Count);
+    }
+}
+
 static int unload(const char* name)
 {
     ULONG before = rebootVector();
@@ -259,6 +280,10 @@ int main(int argc, char** argv)
     command(S2_GETGLOBALSTATS);
     printf("stats: received %lu sent %lu bad %lu unknown %lu\n", st.PacketsReceived, st.PacketsSent, st.BadData,
         st.UnknownTypesReceived);
+    printf("overruns %lu\n", st.Overruns);
+    specialStats(40);
+    specialStats(2);
+    specialStats(0);
 done:
     CloseDevice((struct IORequest*)wr);
     CloseDevice(&tr->tr_node);

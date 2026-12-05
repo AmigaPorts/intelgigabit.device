@@ -1,5 +1,9 @@
 # Sources
 
+- `include/private/specialstats.h`: the private statistic identifiers and name strings are those
+  of rondoval's [genet.device](https://github.com/rondoval/emu68-genet-driver)
+  (`genet.device/include/genet/genet_specialstats.h`, revision `305d38c`, MPL-2.0 OR GPL-2.0+,
+  used under MPL-2.0). No genet.device code was copied.
 - The AmigaOS SANA-II layer, unit task and pcie.library glue come from
   [virtionet.device](https://github.com/AmigaPorts/virtionet.device) (MPL-2.0, same author),
   itself adapted from [i219.device](https://github.com/AmigaPorts/i219.device) and
@@ -10,6 +14,8 @@
 - Register offsets and bits in `include/private/registers.h` were checked against FreeBSD's
   `e1000_regs.h`, `e1000_defines.h` and `e1000_82575.h` at the same revision. The per-family
   transmit settings follow `em_initialize_transmit_unit()` in `if_em.c`.
+- The statistics register offsets were checked against `e1000_regs.h` on FreeBSD's main branch
+  (5 December 2026), and which of them chipset LAN keeps in its PHY against `e1000_ich8lan.c` there.
 - `src/transport.c` takes its start and stop sequence, legacy descriptor handling and I219
   transmit settings from i219.device's `src/transport.c` (MPL-2.0), which in turn follows
   FreeBSD's `if_em.c`.

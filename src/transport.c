@@ -46,6 +46,68 @@ static void modifyRegister(struct IntelHardware* nic, ULONG reg, ULONG clear, UL
     writeRegister(nic, reg, (readRegister(nic, reg) & ~clear) | set);
 }
 
+static BOOL isChipset(const struct IntelHardware* nic)
+{
+    return nic->family == INTEL_PCH || nic->family == INTEL_PCH_SPT;
+}
+
+// The statistics registers clear when read. The first call after intelStart() discards what
+// accumulated before it.
+void intelSampleCounters(struct IntelHardware* nic)
+{
+    // All ones means the controller has gone away.
+    if (!nic->online || readRegister(nic, INTEL_STATUS) == 0xffffffffUL) {
+        return;
+    }
+
+    struct NicCounters now;
+
+    now.rx_crc_errors = readRegister(nic, INTEL_CRCERRS);
+    now.rx_align_errors = readRegister(nic, INTEL_ALGNERRC);
+    now.rx_missed = readRegister(nic, INTEL_MPC);
+    now.rx_runts = readRegister(nic, INTEL_RUC);
+    now.rx_oversize = readRegister(nic, INTEL_ROC);
+    now.rx_jabber = readRegister(nic, INTEL_RJC);
+    now.rx_pause = readRegister(nic, INTEL_XONRXC) + readRegister(nic, INTEL_XOFFRXC);
+    now.tx_pause = readRegister(nic, INTEL_XONTXC) + readRegister(nic, INTEL_XOFFTXC);
+
+    BOOL halfDuplex = !isChipset(nic);
+
+    if (halfDuplex) {
+        now.single_collisions = readRegister(nic, INTEL_SCC);
+        now.multiple_collisions = readRegister(nic, INTEL_MCC);
+        now.late_collisions = readRegister(nic, INTEL_LATECOL);
+        now.excess_collisions = readRegister(nic, INTEL_ECOL);
+        now.collisions = readRegister(nic, INTEL_COLC);
+        now.deferrals = readRegister(nic, INTEL_DC);
+    }
+
+    if (!nic->counting) {
+        nic->counting = TRUE;
+        return;
+    }
+
+    nic->count.rx_crc_errors += now.rx_crc_errors;
+    nic->count.rx_align_errors += now.rx_align_errors;
+    nic->count.rx_missed += now.rx_missed;
+    nic->count.rx_runts += now.rx_runts;
+    nic->count.rx_oversize += now.rx_oversize;
+    nic->count.rx_jabber += now.rx_jabber;
+    nic->count.rx_pause += now.rx_pause;
+    nic->count.tx_pause += now.tx_pause;
+    if (halfDuplex) {
+        nic->count.single_collisions += now.single_collisions;
+        nic->count.multiple_collisions += now.multiple_collisions;
+        nic->count.late_collisions += now.late_collisions;
+        nic->count.excess_collisions += now.excess_collisions;
+        nic->count.collisions += now.collisions;
+        nic->count.deferrals += now.deferrals;
+    }
+    // The controller drops these itself, so they never reach the receive ring. Jabber is left
+    // out: those frames have bad CRCs and would be counted twice.
+    nic->count.rx_hardware_bad += now.rx_crc_errors + now.rx_align_errors + now.rx_runts + now.rx_oversize;
+}
+
 static volatile struct Descriptor* descriptor(struct IntelHardware* nic, unsigned ring, unsigned index)
 {
     return (volatile struct Descriptor*)(nic->dma + ring) + index;
@@ -76,11 +138,6 @@ static void setReceiveDescriptor(struct IntelHardware* nic, unsigned index)
     rx->address_high = 0;
     rx->lower = 0;
     rx->upper = 0;
-}
-
-static BOOL isChipset(const struct IntelHardware* nic)
-{
-    return nic->family == INTEL_PCH || nic->family == INTEL_PCH_SPT;
 }
 
 // Poll until the masked register bits reach the wanted value.
@@ -142,6 +199,8 @@ BOOL intelInterrupt(struct IntelHardware* nic)
         return FALSE;
     }
 
+    ++nic->count.interrupts;
+
     // Reading does not clear the causes in every interrupt mode, so write them back too.
     writeRegister(nic, INTEL_ICR, cause);
     return TRUE;
@@ -187,6 +246,9 @@ BOOL intelStop(struct IntelHardware* nic)
     if (!nic->engines) {
         return TRUE;
     }
+
+    // Collect the counts while the controller is still running.
+    intelSampleCounters(nic);
 
     // Mask before going offline, or a shared interrupt line could be left unclaimed.
     writeRegister(nic, INTEL_IMC, 0xffffffffUL);
@@ -405,6 +467,8 @@ BOOL intelStart(struct IntelHardware* nic, const UBYTE address[6])
 
     (void)readRegister(nic, INTEL_ICR);
     nic->online = TRUE;
+    nic->counting = FALSE;
+    intelSampleCounters(nic);
     writeRegister(nic, INTEL_IMS, INTEL_INTERRUPTS);
     return TRUE;
 }
@@ -457,14 +521,26 @@ int intelReceive(struct IntelHardware* nic, UBYTE** packet)
     }
 
     // A frame spread over several buffers is oversized: discard every part of it.
-    BOOL discard = nic->rx_fragment || !(status & INTEL_RXD_EOP) ||
-        (status & (advanced ? INTEL_RXD_ADVANCED_ERRORS : INTEL_RXD_ERRORS));
+    BOOL fragment = nic->rx_fragment || !(status & INTEL_RXD_EOP);
+    BOOL flagged = !!(status & (advanced ? INTEL_RXD_ADVANCED_ERRORS : INTEL_RXD_ERRORS));
 
     nic->rx_fragment = !(status & INTEL_RXD_EOP);
     unsigned length = __builtin_bswap32(advanced ? rx->upper : rx->lower) & 0xffff;
 
     *packet = nic->dma + INTEL_RX_BUFFERS + nic->rx_consumer * INTEL_BUFFER_SIZE;
-    return discard || length < ETHERNET_HEADER || length > ETHERNET_MAXIMUM ? 0 : (int)length;
+    if (fragment) {
+        ++nic->count.rx_fragmented;
+        return 0;
+    }
+    if (flagged) {
+        ++nic->count.rx_other_errors;
+        return 0;
+    }
+    if (length < ETHERNET_HEADER || length > ETHERNET_MAXIMUM) {
+        ++nic->count.rx_length_errors;
+        return 0;
+    }
+    return length;
 }
 
 void intelReleaseReceive(struct IntelHardware* nic)

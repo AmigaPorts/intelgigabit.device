@@ -70,6 +70,24 @@ enum {
 #define INTEL_RCTL_UPE (1UL << 3)
 #define INTEL_RCTL_MPE (1UL << 4)
 #define INTEL_RCTL_BAM (1UL << 15)
+// Statistics registers, cleared by reading.
+#define INTEL_CRCERRS 0x4000
+#define INTEL_ALGNERRC 0x4004
+#define INTEL_MPC 0x4010
+#define INTEL_SCC 0x4014
+#define INTEL_ECOL 0x4018
+#define INTEL_MCC 0x401c
+#define INTEL_LATECOL 0x4020
+#define INTEL_COLC 0x4028
+#define INTEL_DC 0x4030
+#define INTEL_XONRXC 0x4048
+#define INTEL_XONTXC 0x404c
+#define INTEL_XOFFRXC 0x4050
+#define INTEL_XOFFTXC 0x4054
+#define INTEL_RUC 0x40a4
+#define INTEL_ROC 0x40ac
+#define INTEL_RJC 0x40b0
+
 #define INTEL_RCTL_SECRC (1UL << 26)
 
 #define INTEL_TCTL_EN (1UL << 1)

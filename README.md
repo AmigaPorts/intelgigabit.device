@@ -47,6 +47,33 @@ With Roadshow 1.15, on all three: DHCP, pings of 56 and 1472 data bytes, a 32 MB
 download and upload with matching SHA-256 sums, then `NetShutdown`, `AddNetInterface` and a
 second matching download.
 
+## Statistics
+
+`S2_GETGLOBALSTATS` includes in `Overruns` the frames the controller had no room for, and in
+`BadData` the bad frames it counted itself, where it reports them. `S2_GETSPECIALSTATS` returns
+the records below, counted since the unit last came online. A record the controller cannot
+supply is left out rather than reported as zero. Show each record's name string: the low
+sixteen bits alone are not unique across drivers.
+
+The first three are the standard Ethernet statistics. The others use the identifiers and names
+of [genet.device](https://github.com/rondoval/emu68-genet-driver), where the meaning matches.
+All identifiers are in `include/private/specialstats.h`; add `0x00010000` to the numbers below.
+
+| ID | Name | Supplied by |
+|---|---|---|
+| `0x0000` | Bad multicasts: multicast frames in nobody's list, while no opener is promiscuous | all |
+| `0x0001` | Retries (total collisions) | all but chipset LAN |
+| `0x1000` | `rx_overruns` | all |
+| `0x1004`-`0x1008` | `rx_length_errors`, `rx_fragmented`, `rx_other_errors`, `rx_orphan`, `rx_buffer_errors` | all |
+| `0x1010`, `0x1014` | `tx_dropped`, `irq0_count` (all interrupts) | all |
+| `0x1105`-`0x1109`, `0x110b` | `hw_rx_fcs_err`, `hw_rx_align_err`, `hw_rx_pause`, `hw_rx_oversize`, `hw_rx_jabber`, `hw_rx_runt` | all |
+| `0x1146` | `hw_tx_pause` | all |
+| `0x1147`-`0x114c` | `hw_tx_single_col`, `hw_tx_multi_col`, `hw_tx_late_col`, `hw_tx_excess_col`, `hw_tx_total_col`, `hw_tx_defer` | all but chipset LAN |
+
+No FIFO underrun count is supplied. Chipset LAN (including the I219) keeps some collision counts
+in its PHY, which the driver does not read. The hardware error counts have not been seen to rise
+under emulation or on hardware.
+
 ## Development
 
 Written with the help of Claude (Anthropic), under review by the maintainer.

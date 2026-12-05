@@ -30,4 +30,6 @@ unsigned intelTxCompleted(struct IntelHardware* nic);
 // controller is detected by intelUpdateLink().
 int intelReceive(struct IntelHardware* nic, UBYTE** packet);
 void intelReleaseReceive(struct IntelHardware* nic);
+// Add what the controller has counted since the last call to its counters. May wait.
+void intelSampleCounters(struct IntelHardware* nic);
 UBYTE* intelTxBuffer(struct IntelHardware* nic, unsigned index);
