@@ -28,6 +28,13 @@ On the EliteBook, `intelgigabit.device` brought up the onboard I219-LM4
 under Roadshow. DHCP assigned an address, and a 256 KiB SFTP upload and
 download matched the original SHA-256 checksum.
 
+To check the I219 warm restart path, start with a DHCP lease and leave
+Roadshow online. Flush the disk and call Exec's `ColdReboot()` without
+restarting the PC firmware. Check for a fresh DHCP lease, then repeat
+the transfer and ping the machine with 820-byte payloads. Repeat the
+restart to exercise the driver taking over its own receive ring.
+A link reported as up alone does not establish that reception works.
+
 On the negotiated 100 Mb/s link, three eight-second single-stream TCP tests
 with SockBench measured a median of 93.2 Mb/s receive and 53.0 Mb/s transmit.
 

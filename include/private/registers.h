@@ -44,6 +44,15 @@ enum {
     INTEL_QUEUE_CONTROL = 0x28,
 };
 
+// I219 MAC reset and firmware arbitration.
+#define INTEL_STRAP 0x000c
+#define INTEL_EXTCNF_CTRL 0x0f00
+#define INTEL_SWFLAG (1UL << 5)
+#define INTEL_CTRL_RST (1UL << 26)
+#define INTEL_CTRL_PHY_RST (1UL << 31)
+#define INTEL_PCI_RING_STATUS 0xe4
+#define INTEL_FLUSH_REQUIRED (1U << 8)
+
 #define INTEL_CTRL_MASTER_DISABLE (1UL << 2) // PCI Express controllers
 #define INTEL_CTRL_LRST (1UL << 3)
 #define INTEL_CTRL_ASDE (1UL << 5)

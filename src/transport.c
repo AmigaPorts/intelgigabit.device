@@ -4,8 +4,7 @@
  * i219.device's transport, generalised by controller family; family differences
  * were checked against FreeBSD's sys/dev/e1000. See SOURCES.md.
  *
- * The controller is deliberately not reset: that keeps the PHY configuration
- * the firmware established.
+ * Keep the firmware PHY configuration, including on an I219 MAC reset.
  */
 #include "transport.h"
 #include "registers.h"
@@ -270,10 +269,59 @@ BOOL intelStop(struct IntelHardware* nic)
     return TRUE;
 }
 
+// A warm reboot leaves prefetched I219 receive addresses in the MAC.
+// Rewriting RDH alone restarts write-back without discarding those addresses.
+// Reset the MAC with both engines stopped, before installing a new DMA ring.
+static BOOL resetI219Mac(struct IntelHardware* nic)
+{
+    struct Library* PCIEBase = nic->pci;
+
+    if (!readRegister(nic, INTEL_RX_QUEUE + INTEL_QUEUE_HEAD) &&
+        !readRegister(nic, INTEL_RX_QUEUE + INTEL_QUEUE_TAIL)) {
+        return TRUE;
+    }
+
+    // Never reset an I219 with an outstanding descriptor flush request.
+    if (pci_read_config_word(INTEL_PCI_RING_STATUS, nic->device) & INTEL_FLUSH_REQUIRED) {
+        return FALSE;
+    }
+
+    if (!waitFor(nic, INTEL_EXTCNF_CTRL, INTEL_SWFLAG, 0)) {
+        return FALSE;
+    }
+
+    modifyRegister(nic, INTEL_EXTCNF_CTRL, 0, INTEL_SWFLAG);
+    if (!waitFor(nic, INTEL_EXTCNF_CTRL, INTEL_SWFLAG, INTEL_SWFLAG)) {
+        modifyRegister(nic, INTEL_EXTCNF_CTRL, INTEL_SWFLAG, 0);
+        return FALSE;
+    }
+
+    // Preserve the firmware's PHY setup. Synchronise PCI config and MAC
+    // access on both sides of reset. Do not flush the reset write with MMIO.
+    ULONG control = readRegister(nic, INTEL_CTRL) & ~INTEL_CTRL_PHY_RST;
+    writeRegister(nic, INTEL_STRAP, pci_read_config_word(0, nic->device));
+    writeRegister(nic, INTEL_CTRL, control | INTEL_CTRL_RST);
+    nic->delay(nic->context, 20000);
+    writeRegister(nic, INTEL_STRAP, pci_read_config_word(0, nic->device));
+
+    if (!waitFor(nic, INTEL_CTRL, INTEL_CTRL_RST, 0)) {
+        return FALSE;
+    }
+
+    // Start with device interrupts masked after reset.
+    writeRegister(nic, INTEL_IMC, 0xffffffffUL);
+    (void)readRegister(nic, INTEL_ICR);
+    return TRUE;
+}
+
 // Stop whatever firmware or an earlier user left running, before bus mastering is allowed.
 BOOL intelQuiesce(struct IntelHardware* nic)
 {
     if (!stopEngines(nic)) {
+        return FALSE;
+    }
+
+    if (nic->family == INTEL_PCH_SPT && !resetI219Mac(nic)) {
         return FALSE;
     }
 

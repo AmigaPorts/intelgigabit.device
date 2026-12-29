@@ -19,5 +19,9 @@
 - `src/transport.c` takes its start and stop sequence, legacy descriptor handling and I219
   transmit settings from i219.device's `src/transport.c` (MPL-2.0), which in turn follows
   FreeBSD's `if_em.c`.
+- The I219 MAC reset in `src/transport.c` uses the firmware arbitration and reset sequence
+  documented in FreeBSD's [e1000_ich8lan.c](https://github.com/freebsd/freebsd-src/blob/main/sys/dev/e1000/e1000_ich8lan.c#L4764-L4871).
+  The register definitions were checked against `e1000_regs.h`, `e1000_defines.h`,
+  `e1000_ich8lan.h` and `if_em.h` in the same directory (BSD-3-Clause, see `COPYING.BSD`).
 
 No GPL code may be used. Do not copy from Linux's e1000, e1000e or igb drivers.
