@@ -84,6 +84,7 @@ BOOL installResetHook(struct IGbBase* base);
 BOOL removeResetHook(struct IGbBase* base);
 void unitTask(void);
 BOOL openHardware(struct IGbUnit* unit);
+void releaseInterrupts(struct IGbUnit* unit);
 BOOL closeHardware(struct IGbUnit* unit);
 BOOL performIO(struct IGbUnit* unit, struct IOSana2Req* request);
 void receivePackets(struct IGbUnit* unit);

@@ -29,6 +29,21 @@ static ULONG interruptServer(ULONG irq asm("d0"), struct IGbUnit* unit asm("a1")
     return 1;
 }
 
+void releaseInterrupts(struct IGbUnit* unit)
+{
+    struct Library* PCIEBase = unit->base->pci_base;
+
+    if (unit->server) {
+        RemIntVectorServer(unit->board, 0, &unit->interrupt);
+        unit->server = FALSE;
+    }
+
+    if (unit->vectors) {
+        FreeIntVectors(unit->board);
+        unit->vectors = FALSE;
+    }
+}
+
 BOOL closeHardware(struct IGbUnit* unit)
 {
     struct ExecBase* SysBase = unit->base->exec_base;
@@ -39,14 +54,8 @@ BOOL closeHardware(struct IGbUnit* unit)
         return FALSE;
     }
 
-    if (unit->server) {
-        RemIntVectorServer(unit->board, 0, &unit->interrupt);
-        unit->server = FALSE;
-    }
-    if (unit->vectors) {
-        FreeIntVectors(unit->board);
-        unit->vectors = FALSE;
-    }
+    releaseInterrupts(unit);
+
     if (unit->irq_signal >= 0) {
         FreeSignal(unit->irq_signal);
         unit->irq_signal = -1;

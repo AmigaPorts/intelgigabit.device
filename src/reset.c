@@ -19,6 +19,11 @@ static void haltControllers(struct IGbBase* base asm("a1"))
 {
     struct ExecBase* SysBase = base->exec_base;
 
+    // Keep opens and closes out of the reset sequence when running in
+    // task context. Never wait for an opener or a closing unit here.
+    BOOL locked = SysBase->IDNestCnt < 0 && SysBase->TDNestCnt < 0 &&
+        !(SetSR(0, 0) & 0x2700) && AttemptSemaphore(&base->semaphore);
+
     // Interrupts stay off only across register writes; the reset follows.
     Disable();
     for (struct Node* node = base->units.lh_Head; node->ln_Succ; node = node->ln_Succ) {
@@ -27,6 +32,18 @@ static void haltControllers(struct IGbBase* base asm("a1"))
         intelHalt(&unit->hardware);
     }
     Enable();
+
+    // ColdReboot preserves PCI configuration. An enabled MSI capability
+    // prevents the next system from probing the board. Vector teardown
+    // takes library locks and must run in task context.
+    if (locked) {
+        for (struct Node* node = base->units.lh_Head; node->ln_Succ; node = node->ln_Succ) {
+            struct IGbUnit* unit = (void*)((UBYTE*)node - offsetof(struct IGbUnit, node));
+
+            releaseInterrupts(unit);
+        }
+        ReleaseSemaphore(&base->semaphore);
+    }
 }
 
 static void putAddress(UWORD* words, const void* address)
